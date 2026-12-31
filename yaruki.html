@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>やる気クエスト 宇宙版</title>
+<meta name="claude:search" content="ハイテクな宇宙船のコックピット画面で、やりたいことを任務として登録し、発進ボタンを押して60秒以内に最初の行動を始める、やる気アップツールの試作。発射前チェックリストを確認するとワープして、リアルに描かれた新しい惑星にたどり着き、星図に記録される。サボると燃料が減って船が漂流する。SF風タスク管理、ゲーミフィケーション、集中タイマー、HUD。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=M+PLUS+1:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#03050b;--glass:rgba(14,26,46,.62);--line:rgba(110,220,255,.28);--cy:#5ee7ff;--cy2:#b8f6ff;--or:#ff8a2b;--red:#ff3b5c;--gr:#46ffa8;--fg:#e9f7ff;--dim:#7d93b5;--num:"Orbitron","M PLUS 1",sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 60% at 50% 0%,#0b1630 0%,var(--bg) 60%);color:var(--fg);font:300 16px/1.6 "M PLUS 1","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;min-height:100vh}
+.app{max-width:480px;margin:0 auto;padding:10px 10px 44px;display:grid;gap:10px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cy);outline-offset:3px}
+.panel{position:relative;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 30px rgba(0,0,0,.35)}
+.panel::before,.panel::after{content:'';position:absolute;width:14px;height:14px;border:2px solid var(--cy);opacity:.7;pointer-events:none}
+.panel::before{left:-1px;top:-1px;border-right:0;border-bottom:0;border-top-left-radius:14px}
+.panel::after{right:-1px;bottom:-1px;border-left:0;border-top:0;border-bottom-right-radius:14px}
+.lbl{font:600 10px/1.2 var(--num);letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+.jp{font-size:11px;color:var(--dim);letter-spacing:.05em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.view{position:relative;height:300px;border-radius:22px 22px 10px 10px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line),0 0 40px rgba(94,231,255,.12)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+.strut{position:absolute;top:0;bottom:0;width:46px;pointer-events:none;background:linear-gradient(90deg,#0a0f1c,#1d2742 60%,#2c3a5e);clip-path:polygon(0 0,100% 0,38% 100%,0 100%)}
+.strut::after{content:'';position:absolute;top:0;bottom:0;right:0;width:2px;background:linear-gradient(var(--cy),transparent);opacity:.6;transform-origin:top;transform:skewX(-9deg)}
+.strut.l{left:0}.strut.r{right:0;transform:scaleX(-1)}
+.visor{position:absolute;left:0;right:0;top:0;height:22px;pointer-events:none;background:linear-gradient(#26324f,#0a0f1c);clip-path:polygon(0 0,100% 0,90% 100%,10% 100%)}
+.hud{position:absolute;inset:30px 52px auto;display:flex;justify-content:space-between;font:600 11px var(--num);letter-spacing:.12em;color:var(--cy);text-shadow:0 0 8px rgba(94,231,255,.7);pointer-events:none}
+.ret{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;pointer-events:none;border-radius:50%;border:1px solid rgba(94,231,255,.35);box-shadow:0 0 12px rgba(94,231,255,.15)}
+.ret::before{content:'';position:absolute;inset:14px;border-radius:50%;border:1px dashed rgba(94,231,255,.35);animation:spin 18s linear infinite}
+.ret::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--cy);box-shadow:0 0 10px var(--cy)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cd{position:absolute;left:50%;top:50%;width:170px;height:170px;margin:-85px 0 0 -85px;display:none;place-items:center;pointer-events:none}
+.cd.on{display:grid}
+.cd svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.cd b{font:800 56px/1 var(--num);color:#fff;text-shadow:0 0 18px var(--or),0 0 40px rgba(255,138,43,.6)}
+.cd small{position:absolute;bottom:-26px;left:-40px;right:-40px;text-align:center;font-size:13px;color:var(--cy2);text-shadow:0 0 8px #000}
+.arr{position:absolute;left:0;right:0;bottom:18px;text-align:center;font:600 13px var(--num);letter-spacing:.14em;color:#fff;text-shadow:0 0 10px var(--cy);pointer-events:none}
+.view.alert{box-shadow:0 0 0 1px var(--red),0 0 40px rgba(255,59,92,.35);animation:al 1.4s ease-in-out infinite}
+.view.alert .strut::after{background:linear-gradient(var(--red),transparent)}
+@keyframes al{50%{box-shadow:0 0 0 1px var(--red),0 0 10px rgba(255,59,92,.1)}}
+.flash{position:absolute;inset:0;background:radial-gradient(circle,#fff,#bff6ff 40%,transparent 75%);opacity:0;pointer-events:none}
+.flash.go{animation:fl 1.3s ease-out forwards}
+@keyframes fl{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(94,231,255,.035) 3px 4px)}
+</style>
+<div class="view" id="view">
+  <canvas id="sky"></canvas>
+  <div class="scan"></div>
+  <div class="ret"></div>
+  <div class="strut l"></div><div class="strut r"></div><div class="visor"></div>
+  <div class="hud"><span id="hudL">VEL 0.10c</span><span id="hudR">SECTOR 001</span></div>
+  <div class="cd" id="cd"><svg viewBox="0 0 170 170"><circle cx="85" cy="85" r="78" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="4"/><circle id="cdRing" cx="85" cy="85" r="78" fill="none" stroke="#ff8a2b" stroke-width="4" stroke-linecap="round" stroke-dasharray="490" stroke-dashoffset="0" style="filter:drop-shadow(0 0 6px #ff8a2b)"/></svg><b id="cdN">60</b><small id="cdS">60秒以内に最初の一歩を始めろ</small></div>
+  <div class="arr" id="arr"></div>
+  <div class="flash" id="flash"></div>
+</div>
+
+<style>
+.gauges{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+.ring{position:relative;width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--fc,var(--gr)) calc(var(--p,0)*1%),rgba(255,255,255,.07) 0);display:grid;place-items:center;transition:--p .5s}
+.ring::before{content:'';position:absolute;inset:7px;border-radius:50%;background:#07101f;box-shadow:inset 0 0 12px rgba(0,0,0,.6)}
+.ring div{position:relative;text-align:center;line-height:1.1}
+.ring b{display:block;font:800 22px var(--num);color:var(--fc,var(--gr));text-shadow:0 0 10px var(--fc,var(--gr))}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.s{border-left:1px solid var(--line);padding-left:8px}
+.s b{display:block;font:600 20px/1.3 var(--num);color:var(--cy2);text-shadow:0 0 8px rgba(94,231,255,.5)}
+</style>
+<div class="panel gauges">
+  <div class="ring" id="ring"><div><span class="lbl">Fuel</span><b id="fuelT">0</b><span class="jp">燃料 %</span></div></div>
+  <div class="stats">
+    <div class="s"><span class="lbl">Dist</span><b id="dist">0</b><span class="jp">航行距離 光年</span></div>
+    <div class="s"><span class="lbl">Planets</span><b id="nst">0</b><span class="jp">発見した星</span></div>
+    <div class="s"><span class="lbl">Streak</span><b id="streak">0</b><span class="jp">連続日数</span></div>
+  </div>
+</div>
+
+<style>
+.comm{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}
+.wave{display:flex;gap:2px;align-items:center;height:30px;margin-top:4px}
+.wave i{width:3px;background:var(--gr);border-radius:2px;box-shadow:0 0 6px var(--gr);animation:wv .9s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
+@keyframes wv{0%,100%{height:6px}50%{height:24px}}
+.comm.bad .wave i{background:var(--red);box-shadow:0 0 6px var(--red)}
+.comm p{margin:2px 0 0;font-size:15px;font-weight:400;min-height:50px;white-space:pre-line}
+</style>
+<div class="panel comm" id="comm"><div class="wave"><i></i><i></i><i></i><i></i></div><div><span class="lbl">Mission Control</span> <span class="jp">管制室</span><p id="msg"></p></div></div>
+
+<style>
+h2{margin:0 0 10px;font-size:17px;font-weight:600}
+h2 .lbl{display:block;margin-bottom:2px}
+input[type=text]{width:100%;font:400 16px "M PLUS 1",sans-serif;color:var(--fg);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+input::placeholder{color:#5f7497}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.chips button{min-height:34px;border:1px solid var(--line);color:var(--cy2);border-radius:999px;padding:0 13px;font-size:13px;background:rgba(94,231,255,.06)}
+.btn{width:100%;min-height:52px;border-radius:12px;font:600 15px var(--num);letter-spacing:.14em;color:#001018;background:linear-gradient(90deg,#5ee7ff,#9ff3ff);box-shadow:0 0 24px rgba(94,231,255,.35)}
+.btn span{font-family:"M PLUS 1";letter-spacing:.04em;margin-left:8px}
+</style>
+<section class="panel" id="plan">
+  <h2><span class="lbl">New Mission</span>今日の任務を登録</h2>
+  <input type="text" id="task" placeholder="やりたいけど腰が重いこと" maxlength="30">
+  <div class="chips" id="chips"></div>
+  <button class="btn" id="reg">REGISTER<span>任務を登録</span></button>
+</section>
+
+<style>
+#mission{display:none}
+.mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mh span.p{font:600 14px var(--num);color:var(--cy)}
+.chk{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.chk li{display:flex;align-items:center;gap:6px}
+.ci{flex:1;display:flex;align-items:center;gap:12px;min-height:48px;text-align:left;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:15px;font-weight:400;transition:all .2s}
+.ci .box{width:22px;height:22px;border:1.5px solid var(--cy);border-radius:6px;flex:none;display:grid;place-items:center;box-shadow:0 0 8px rgba(94,231,255,.3)}
+.ci.ok{color:var(--dim);text-decoration:line-through;border-color:rgba(70,255,168,.25);background:rgba(70,255,168,.05)}
+.ci.ok .box{border-color:var(--gr);background:var(--gr);box-shadow:0 0 10px var(--gr)}
+.ci.ok .box::after{content:'';width:10px;height:5px;border:2px solid #002;border-top:0;border-right:0;transform:rotate(-45deg) translateY(-1px)}
+.ci.lock{opacity:.45}
+.ci:disabled{cursor:default}
+.del{width:34px;height:34px;color:#5f7497;flex:none;font-size:18px}
+.add{display:flex;gap:6px;margin-top:8px}
+.add input{flex:1;padding:9px 12px}
+.add button{border:1px solid var(--line);border-radius:10px;padding:0 14px;min-height:44px;font-size:14px;color:var(--cy2)}
+.launch{display:grid;place-items:center;margin:18px 0 6px}
+.lw{position:relative;width:168px;height:168px;display:grid;place-items:center}
+.lw::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent,var(--or),transparent 30%,transparent 50%,var(--or),transparent 80%);animation:spin 3s linear infinite;mask:radial-gradient(circle,transparent 62%,#000 63%);-webkit-mask:radial-gradient(circle,transparent 62%,#000 63%)}
+.lb{position:relative;width:136px;height:136px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#ffc38f,#ff8a2b 45%,#a93d00 100%);box-shadow:0 0 0 6px #0b1222,0 0 0 7px rgba(255,138,43,.6),0 0 40px rgba(255,138,43,.6),inset 0 -10px 20px rgba(0,0,0,.35);color:#fff;line-height:1.1}
+.lb b{display:block;font:800 22px var(--num);letter-spacing:.1em}
+.lb span{font-size:14px;font-weight:600}
+.lb:active{transform:scale(.96)}
+.lb:disabled{filter:grayscale(.8) brightness(.55);cursor:default}
+.lw.off::before{display:none}
+.abort{display:block;margin:8px auto 0;font-size:13px;color:var(--dim);min-height:36px;padding:0 10px}
+.chk .ci{cursor:default}
+.ci .no{font:600 12px var(--num);color:var(--cy);width:22px;flex:none}
+.durw{margin-top:14px}
+.dial{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.3)}
+.dtop{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.dmin{font:800 40px/1 var(--num);color:var(--tc,var(--cy2));text-shadow:0 0 14px var(--tc,var(--cy))}
+.dmin small{font:400 13px "M PLUS 1";color:var(--dim);margin-left:4px;text-shadow:none}
+.tier{text-align:right}
+.tier b{display:block;font:600 15px "M PLUS 1";color:var(--tc,var(--cy2))}
+.tier span{font:600 12px var(--num);letter-spacing:.1em;color:var(--tc,var(--cy))}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:6px 0 0}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--tc,var(--cy)) var(--v,0%),rgba(255,255,255,.08) var(--v,0%))}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:rgba(255,255,255,.08)}
+input[type=range]::-moz-range-progress{height:8px;border-radius:4px;background:var(--tc,var(--cy))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:50%;background:#fff;border:4px solid var(--tc,var(--cy));box-shadow:0 0 14px var(--tc,var(--cy))}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:4px solid var(--tc,var(--cy))}
+.bands{display:grid;grid-template-columns:3fr 5fr 7fr 9fr;gap:3px;margin-top:2px}
+.bands i{height:4px;border-radius:2px;opacity:.35}
+.bands i.on{opacity:1;box-shadow:0 0 8px currentColor}
+.bands i.lock{opacity:.12;background:repeating-linear-gradient(90deg,#888 0 3px,transparent 3px 6px)!important}
+.rew .nx{color:var(--cy2)}
+.rew .pn{color:#ff9aac}
+.bl{display:grid;grid-template-columns:3fr 5fr 7fr 9fr;gap:3px;font:600 10px var(--num);color:var(--dim);margin-top:3px}
+.rew{margin:10px 0 0;font-size:13px;color:var(--dim);line-height:1.6}
+.rew b{color:var(--fg);font-weight:600}
+.st .rar{display:block;color:var(--or);letter-spacing:.1em;font-size:11px}
+.fly{display:none;text-align:center}
+.eta{font:800 44px/1.1 var(--num);color:var(--cy2);text-shadow:0 0 14px rgba(94,231,255,.6);margin:2px 0 10px}
+.s3{text-align:left;margin:0 0 12px;padding:10px 12px 10px 34px;border:1px solid rgba(255,138,43,.45);border-radius:10px;background:rgba(255,138,43,.07);font-size:15px;font-weight:400}
+.s3 li{margin:4px 0}
+.s3 b{color:#ffb070;font-weight:600}
+.s3 small{display:block;font-size:12px;color:var(--dim)}
+.ft{margin:4px 0 12px;font-size:15px;white-space:pre-line}
+.ebtn{min-height:44px;padding:0 16px;border:1px solid rgba(255,59,92,.5);border-radius:10px;color:#ff9aac;font-size:14px}
+.reach{display:grid;gap:6px;margin:6px 0 12px;text-align:left}
+.reach button{min-height:46px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.3);padding:6px 12px;font-size:15px;text-align:left}
+.reach button.all{border-color:var(--gr);color:var(--gr)}
+</style>
+<section class="panel" id="mission">
+  <div class="mh"><h2><span class="lbl">Flight Plan</span><span id="mname">任務</span></h2></div>
+  <div id="prep">
+    <span class="jp">今日の航路（作業の順番。飛行中はチェック不要）</span>
+    <ul class="chk" id="chk"></ul>
+    <div class="add"><input type="text" id="newStep" placeholder="航路に項目を追加" maxlength="30"><button id="addStep">追加</button></div>
+    <div class="durw"><span class="lbl">Flight Time</span> <span class="jp">飛行時間（5分きざみ）</span>
+      <div class="dial" id="dial">
+        <div class="dtop"><div class="dmin"><span id="dm">15</span><small>分</small></div><div class="tier"><span id="ten">SHORT HOP</span><b id="tjp">近距離航行</b></div></div>
+        <input type="range" id="dur" min="5" max="120" step="5" value="15" aria-label="飛行時間（分）">
+        <div class="bands" id="bands"><i style="color:#5ee7ff;background:#5ee7ff"></i><i style="color:#46ffa8;background:#46ffa8"></i><i style="color:#c48cff;background:#c48cff"></i><i style="color:#ffb84a;background:#ffb84a"></i></div>
+        <div class="bl" id="bl"><span>5-15</span><span>20-40</span><span>45-75</span><span>80-120</span></div>
+        <p class="rew" id="rew"></p>
+      </div></div>
+    <div class="launch"><div class="lw" id="lw"><button class="lb" id="go"><b>LAUNCH</b><span>発進</span></button></div></div>
+    <button class="abort" id="abort">任務を中止する</button>
+  </div>
+  <div id="fly" class="fly">
+    <span class="lbl">ETA</span> <span class="jp">到着予定時刻</span>
+    <div class="eta" id="eta">--:--</div>
+    <ol class="s3" id="steps3">
+      <li><b>スマホのタイマー</b>を<b id="tmin">15分</b>にセット</li>
+      <li><b>最初の一歩</b>を始める</li>
+      <li><b>このアプリを閉じてから</b>画面を消す<small>アプリを開いたまま画面を消すと、ロック解除しただけで乱気流になる</small></li>
+    </ol>
+    <p class="ft" id="ftext"></p>
+    <button class="ebtn" id="eret">緊急帰還（星は見つからない）</button>
+  </div>
+</section>
+
+<style>
+.stars{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
+.st{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;font-size:11px;color:var(--dim);line-height:1.4}
+.st canvas{width:76px;height:76px;display:block;margin:0 auto 6px}
+.st b{display:block;font:600 12px var(--num);letter-spacing:.06em;color:var(--cy2)}
+.empty{font-size:14px;color:var(--dim);margin:0}
+</style>
+<section class="panel" id="map">
+  <h2><span class="lbl">Star Chart</span>星図</h2>
+  <div class="stars" id="stars"></div>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,4,12,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:none;place-items:center;padding:20px;z-index:9}
+.ov.on{display:grid}
+.ov .panel{max-width:350px;width:100%;text-align:center}
+.ov h3{margin:0 0 4px;font:800 18px var(--num);letter-spacing:.14em;color:var(--cy)}
+.ov canvas{width:190px;height:190px;display:block;margin:4px auto 8px}
+.ov .nm{font:800 24px var(--num);letter-spacing:.08em;color:#fff;text-shadow:0 0 12px var(--cy)}
+.ov p{margin:6px 0 14px;white-space:pre-line;font-size:14px}
+</style>
+<div class="ov" id="back"><div class="panel"><h3>RETURN</h3><span class="jp">帰還</span><p id="btx"></p><div class="reach" id="reach"></div></div></div>
+<div class="ov" id="arrive"><div class="panel"><h3>PLANET DISCOVERED</h3><span class="jp">新しい星に到着</span><canvas id="apl"></canvas><div class="nm" id="anm"></div><p id="atx"></p><button class="btn" id="aok">LOG<span>星図に記録する</span></button></div></div>
+
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DPR=Math.min(2,window.devicePixelRatio||1);
+const CH=['数学のワーク','テスト勉強','部屋の片付け','筋トレ','気まずい連絡','早起き'];
+const TPL=[
+ {re:/勉強|テスト|宿題|課題|ワーク|プリント|レポート|暗記/,s:['机の上を片付ける','教科書とノートを開く','1問だけ解く','10分だけ進める','区切りまで終わらせる']},
+ {re:/片付|掃除|部屋|整理|洗濯/,s:['ゴミを5個捨てる','床の物を1か所に集める','服をたたむ','机の上を空にする','掃除機をかける']},
+ {re:/筋トレ|運動|ラン|走|練習|ストレッチ|リフティング/,s:['着替える','ストレッチを1分','1セットだけやる','もう1セット','記録をつける']},
+ {re:/連絡|LINE|謝|電話|メール|送る|返信/,s:['言いたいことを1行で書く','下書きを作る','読み返して直す','送信する']},
+ {re:/起き|寝|朝/,s:['アラームをセットする','スマホを机に置いてから寝る','鳴ったら体を起こす','カーテンを開ける']},
+ {re:/./,s:['必要なものを準備する','最初の1つだけやる','5分だけ続ける','半分まで進める','最後まで終わらせる']}];
+const COMM={
+ hello:['こちら管制室。パイロット、聞こえるか。\n今日の任務を登録してくれ。','管制室より。全システム正常。\n任務の登録を待っている。'],
+ reg:['任務を受信した。チェックリストを確認し、\n準備ができたら発進ボタンを押せ。','航路計算完了。\n発進すれば60秒のカウントダウンが始まる。'],
+ go:['カウントダウン開始。\n60秒以内に最初のチェックを入れろ。考えるな、手を動かせ。','発進シーケンス起動。\n最初の一歩でエンジンに火が入る。'],
+ ign:['点火確認。初動ボーナスで燃料+10。\nこのまま次のチェックへ。','メインエンジン点火。いい反応だ、パイロット。\n残りのチェックを片付けよう。'],
+ miss:['点火に失敗した。燃料は減っていない。\nもう一度発進ボタンを押せ。','エンジンが冷えてしまった。\n大丈夫、もう一度だ。'],
+ step:['チェック完了。航路は順調だ。','いいぞ。ワープまであと少しだ。','確認した。その調子で進め。','推進剤を補給。次へ。'],
+ done:['全チェック完了。ワープドライブ起動。','任務完遂。ワープに入る。衝撃に備えろ。'],
+ drift:['警告。船が流されている。\n燃料が {f}% まで低下。任務を登録して戻ってこい。','パイロット、応答せよ。\n{d}日間応答がない。船が漂流を始めている。'],
+ abort:['任務中止を確認した。\nいつでも新しい任務を送ってくれ。']};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+const D={fuel:50,dist:0,stars:[],streak:0,last:'',m:null};
+let S;
+try{S=Object.assign({},D,JSON.parse(localStorage.getItem('yq_space')||'{}'))}catch(e){S=Object.assign({},D)}
+if(window.claude?.hot?.data?.S)S=Object.assign({},D,window.claude.hot.data.S);
+window.claude?.hot?.snapshot?.(()=>({S}));
+const save=()=>{try{localStorage.setItem('yq_space',JSON.stringify(S))}catch(e){}};
+const day=(d=new Date())=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const dnum=s=>{if(!s)return null;const[a,b,c]=s.split('-').map(Number);return Math.round(new Date(a,b-1,c)/864e5)};
+
+let tw;
+function say(t,bad){clearInterval(tw);const el=$('msg');let i=0;el.textContent='';$('comm').classList.toggle('bad',!!bad);tw=setInterval(()=>{i+=2;el.textContent=t.slice(0,i);if(i>=t.length)clearInterval(tw)},28)}
+
+let driftDays=0;
+(function(){const t=dnum(day()),l=dnum(S.last);if(l!=null&&t-l>=2){driftDays=t-l;S.fuel=Math.max(0,S.fuel-15*(driftDays-1));save()}})();
+
+/* ===== 惑星（23種類） ===== */
+function rng(seed){let s=Math.abs(Math.imul(seed|0,2654435761)^(seed*7919|0))%2147483646+1;for(let i=0;i<3;i++)s=s*16807%2147483647;return()=>(s=s*16807%2147483647)/2147483647}
+const KINDS=[
+ // ★ ふつう
+ {id:'gasO',rar:0,jp:'ガス惑星',c:['#e8b27a','#c7783f','#f6dcb4','#8a4a22'],a:'255,190,120',f:'gas'},
+ {id:'gasB',rar:0,jp:'青いガス惑星',c:['#7ab8ff','#3d6fd6','#c8e4ff','#1c3a8a'],a:'120,180,255',f:'gas'},
+ {id:'gasP',rar:0,jp:'紫のガス惑星',c:['#d98ad6','#8a3aa8','#f6d0ff','#3a0f5a'],a:'230,150,255',f:'gas'},
+ {id:'ice',rar:0,jp:'氷の星',c:['#cff6ff','#8fd8f0','#ffffff','#4a8fb0'],a:'170,240,255',f:'band'},
+ {id:'rock',rar:0,jp:'岩石惑星',c:['#c25a3a','#7a2e1e','#e89a6a','#3a1208'],a:'255,140,100',f:'crater'},
+ {id:'ocean',rar:0,jp:'海洋惑星',c:['#1f6fd1','#38c97a','#e8f4ff','#0a2a6a'],a:'90,170,255',f:'ocean'},
+ {id:'toxic',rar:0,jp:'毒の星',c:['#9fe04a','#4a8a1e','#e4ff9a','#1e3a0a'],a:'180,255,120',f:'crater'},
+ {id:'lava',rar:0,jp:'溶岩の星',c:['#2a1410','#ff5a1a','#ffb84a','#120604'],a:'255,110,40',f:'lava'},
+ {id:'desert',rar:0,jp:'砂漠の星',c:['#f0c879','#c98a3a','#ffe7b0','#7a4a18'],a:'255,215,150',f:'dune'},
+ {id:'cloud',rar:0,jp:'雲の星',c:['#fff1d0','#e8c58a','#ffffff','#b08a50'],a:'255,240,200',f:'swirl'},
+ // ★★ めずらしい
+ {id:'storm',rar:1,jp:'嵐の巨星',c:['#9fd0ff','#4a6fd6','#ffffff','#1a2a7a'],a:'150,200,255',f:'storm'},
+ {id:'forest',rar:1,jp:'森の星',c:['#2a7ad1','#2fa84a','#e8fff0','#0f5a2a'],a:'120,220,180',f:'forest'},
+ {id:'frost',rar:1,jp:'氷結の星',c:['#f2fbff','#bfe6f5','#ffffff','#5ec8f0'],a:'150,235,255',f:'frost'},
+ {id:'ringed',rar:1,jp:'環の巨星',c:['#ffd9a0','#d9944a','#fff2d8','#8a5a2a'],a:'255,210,150',f:'gas',bigRing:true},
+ // ★★★ とてもめずらしい
+ {id:'crystal',rar:2,jp:'結晶の星',c:['#b8f6ff','#7a5cff','#ffffff','#ff6ad5'],a:'200,180,255',f:'crystal'},
+ {id:'twin',rar:2,jp:'双子惑星',c:['#ff9a5a','#5ab8ff','#fff','#222'],a:'255,200,180',f:'twin'},
+ {id:'city',rar:2,jp:'機械文明の星',c:['#2a3348','#141a28','#5a6a8a','#0a0d16'],a:'120,200,255',f:'city'},
+ {id:'aurora',rar:2,jp:'オーロラの星',c:['#1a4a8a','#0e2a5a','#cfe8ff','#061a3a'],a:'80,255,180',f:'aurora'},
+ // ★★★★ 伝説
+ {id:'bh',rar:3,jp:'ブラックホール',a:'255,170,80',f:'bh'},
+ {id:'pulsar',rar:3,jp:'パルサー',a:'170,220,255',f:'pulsar'},
+ {id:'rainbow',rar:3,jp:'虹の星',a:'255,200,255',f:'rainbow'},
+ {id:'binary',rar:3,jp:'連星',a:'255,230,160',f:'binary'},
+ {id:'ancient',rar:3,jp:'古代リングの星',c:['#6a4ab0','#2a1a5a','#b49aff','#140a30'],a:'255,200,90',f:'ancient'}];
+const KMAP=Object.fromEntries(KINDS.map(k=>[k.id,k]));
+function makePlanet(seed,tier=0,kind){
+ const r=rng(seed);let k=kind&&KMAP[kind];
+ if(!k){const lvl=r()<.6?tier:Math.max(0,tier-1);const pool=KINDS.filter(x=>x.rar===lvl);k=pool[Math.floor(r()*pool.length)]}
+ return{seed,k,tier,ring:k.bigRing||(k.rar===0&&r()<.25+.12*tier),moons:k.rar===3?0:k.rar>=1?1+Math.floor(r()*Math.min(3,k.rar+1)):(r()<.15+.1*tier?1:0),tilt:(r()-.5)*.5,ringC:r()<.5?'230,205,170':'190,220,255'}}
+function glow(ctx,cx,cy,r0,r1,rgb,a){const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,r1);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(1,`rgba(${rgb},0)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r1,0,7);ctx.fill()}
+function shade(ctx,cx,cy,R,rgb){let g=ctx.createRadialGradient(cx-R*.45,cy-R*.45,R*.1,cx-R*.2,cy-R*.2,R*1.55);g.addColorStop(0,'rgba(255,255,255,.28)');g.addColorStop(.45,'rgba(0,0,0,0)');g.addColorStop(.8,'rgba(0,0,10,.7)');g.addColorStop(1,'rgba(0,0,10,.95)');ctx.fillStyle=g;ctx.fillRect(cx-R,cy-R,R*2,R*2);
+ g=ctx.createRadialGradient(cx,cy,R*.75,cx,cy,R);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,`rgba(${rgb},.35)`);ctx.fillStyle=g;ctx.fillRect(cx-R,cy-R,R*2,R*2)}
+function surface(ctx,f,c,cx,cy,R,r){
+ const blob=(n,cols,s0,s1,a0)=>{for(let i=0;i<n;i++){const a=r()*7,d=r()*R,rr=R*(s0+r()*s1);ctx.globalAlpha=a0+r()*.35;ctx.fillStyle=cols[Math.floor(r()*cols.length)];ctx.beginPath();ctx.arc(cx+Math.cos(a)*d,cy+Math.sin(a)*d,rr,0,7);ctx.fill()}};
+ const bands=(n,a0)=>{for(let i=0;i<n;i++){const y=cy-R+r()*R*2,h=R*(.02+r()*.12);ctx.fillStyle=c[Math.floor(r()*4)];ctx.globalAlpha=a0+r()*.35;ctx.beginPath();ctx.ellipse(cx,y,R*1.2,h,0,0,7);ctx.fill()}};
+ const conts=(n,col,s)=>{for(let i=0;i<n;i++){const a=r()*7,d=r()*R*.8;ctx.globalAlpha=.95;ctx.fillStyle=col;ctx.beginPath();for(let k=0;k<9;k++){const aa=k/9*6.28,rr=R*(s+r()*.18);ctx.lineTo(cx+Math.cos(a)*d+Math.cos(aa)*rr,cy+Math.sin(a)*d+Math.sin(aa)*rr)}ctx.fill()}};
+ const clouds=(n)=>{for(let i=0;i<n;i++){ctx.globalAlpha=.3+r()*.35;ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(cx+(r()-.5)*R*2,cy+(r()-.5)*R*2,R*(.1+r()*.3),R*.035,(r()-.5)*.6,0,7);ctx.fill()}};
+ const cracks=(n,cols,w)=>{for(let i=0;i<n;i++){ctx.strokeStyle=cols[Math.floor(r()*cols.length)];ctx.lineWidth=R*w*(.6+r());ctx.globalAlpha=.6+r()*.4;ctx.beginPath();let x=cx+(r()-.5)*R*2,y=cy+(r()-.5)*R*2;ctx.moveTo(x,y);for(let k=0;k<5;k++){x+=(r()-.5)*R*.6;y+=(r()-.5)*R*.6;ctx.lineTo(x,y)}ctx.stroke()}};
+ if(f==='gas'){bands(26,.18);if(r()<.7){ctx.globalAlpha=.75;ctx.fillStyle=c[3];ctx.beginPath();ctx.ellipse(cx+R*(r()-.5)*.8,cy+R*(r()*.6-.1),R*.18,R*.09,0,0,7);ctx.fill()}}
+ else if(f==='band')bands(20,.15);
+ else if(f==='crater'){blob(40,[c[2],c[3]],.03,.13,.25);for(let i=0;i<6;i++){const a=r()*7,d=r()*R*.7,rr=R*(.05+r()*.07);ctx.globalAlpha=.5;ctx.strokeStyle=c[3];ctx.lineWidth=R*.02;ctx.beginPath();ctx.arc(cx+Math.cos(a)*d,cy+Math.sin(a)*d,rr,0,7);ctx.stroke()}}
+ else if(f==='ocean'){conts(9,c[1],.12);clouds(14)}
+ else if(f==='lava')cracks(22,[c[1],c[2]],.025);
+ else if(f==='dune'){for(let i=0;i<30;i++){ctx.globalAlpha=.25+r()*.3;ctx.strokeStyle=r()<.5?c[3]:c[2];ctx.lineWidth=R*.025;ctx.beginPath();const y=cy-R+r()*R*2;ctx.moveTo(cx-R,y);for(let x=-R;x<=R;x+=R*.2)ctx.lineTo(cx+x,y+Math.sin(x/R*6+i)*R*.04);ctx.stroke()}}
+ else if(f==='swirl'){for(let i=0;i<18;i++){ctx.globalAlpha=.25+r()*.3;ctx.strokeStyle=c[Math.floor(r()*4)];ctx.lineWidth=R*(.04+r()*.06);ctx.beginPath();ctx.arc(cx+(r()-.5)*R,cy+(r()-.5)*R,R*(.3+r()*.7),r()*7,r()*7+1.5);ctx.stroke()}}
+ else if(f==='storm'){bands(22,.2);const sx=cx+R*.15,sy=cy+R*.1;for(let i=0;i<70;i++){const t=i/70*12,rr=R*.03+t*R*.035;ctx.globalAlpha=.6*(1-i/70)+.2;ctx.fillStyle=i%2?'#ffffff':c[1];ctx.beginPath();ctx.arc(sx+Math.cos(t)*rr,sy+Math.sin(t)*rr*.7,R*.045,0,7);ctx.fill()}}
+ else if(f==='forest'){conts(10,c[1],.14);blob(30,[c[3]],.02,.05,.4);clouds(18)}
+ else if(f==='frost'){bands(10,.15);ctx.shadowColor='#5ef0ff';ctx.shadowBlur=R*.08;cracks(18,['#5ef0ff','#b8fbff'],.018);ctx.shadowBlur=0}
+ else if(f==='city'){ctx.globalAlpha=.4;ctx.strokeStyle=c[2];ctx.lineWidth=R*.01;for(let i=-6;i<=6;i++){ctx.beginPath();ctx.ellipse(cx,cy,R*Math.abs(i)/6,R,0,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(cx-R,cy+i*R/6);ctx.lineTo(cx+R,cy+i*R/6);ctx.stroke()}
+  for(let i=0;i<260;i++){const x=cx+(r()-.5)*R*2,y=cy+(r()-.5)*R*2;if((x-cx+R*.3)*1+(y-cy+R*.3)*1>R*.2){ctx.globalAlpha=.6+r()*.4;ctx.fillStyle=r()<.7?'#ffd27a':'#7ae8ff';ctx.fillRect(x,y,R*.025,R*.025)}}}
+ else if(f==='aurora'){conts(5,'#2a6a9a',.12);bands(8,.12)}
+ ctx.globalAlpha=1}
+function sphere(ctx,pl,cx,cy,R){
+ const k=pl.k,c=k.c,r=rng(pl.seed*31+7);
+ glow(ctx,cx,cy,R*.9,R*1.35,k.a,.45);
+ const ring=(front)=>{if(!pl.ring)return;ctx.save();ctx.translate(cx,cy);ctx.rotate(pl.tilt);const n=k.bigRing?12:7,w=k.bigRing?.06:.07;
+  for(let i=0;i<n;i++){const rr=R*(1.3+i*(k.bigRing?.08:.09));ctx.beginPath();ctx.ellipse(0,0,rr,rr*.28,0,front?0:Math.PI,front?Math.PI:Math.PI*2);ctx.strokeStyle=`rgba(${pl.ringC},${.2+.12*Math.sin(i*1.7)+(front?.12:0)})`;ctx.lineWidth=R*w;ctx.stroke()}ctx.restore()};
+ ring(false);
+ ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.clip();
+ const g=ctx.createLinearGradient(cx,cy-R,cx,cy+R);g.addColorStop(0,c[0]);g.addColorStop(1,c[1]);ctx.fillStyle=g;ctx.fillRect(cx-R,cy-R,R*2,R*2);
+ surface(ctx,k.f,c,cx,cy,R,r);
+ if(k.f==='city'){ctx.restore();ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.clip();const g2=ctx.createRadialGradient(cx-R*.5,cy-R*.5,0,cx-R*.5,cy-R*.5,R*1.1);g2.addColorStop(0,'rgba(140,170,220,.35)');g2.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g2;ctx.fillRect(cx-R,cy-R,R*2,R*2)}
+ else shade(ctx,cx,cy,R,k.a);
+ ctx.restore();
+ ring(true);
+ if(k.f==='aurora'){ctx.save();ctx.globalCompositeOperation='lighter';for(const s of[-1,1]){for(let i=0;i<5;i++){ctx.strokeStyle=i%2?'rgba(255,90,200,.35)':'rgba(80,255,170,.45)';ctx.lineWidth=R*.05;ctx.beginPath();ctx.ellipse(cx,cy+s*R*.78,R*(.55+i*.05),R*.14,0,0,7);ctx.stroke()}}ctx.restore()}}
+function moons(ctx,pl,cx,cy,R){const r=rng(pl.seed+99);for(let i=0;i<(pl.moons||0);i++){const a=-2.4+i*1.9+r()*.4,d=R*(1.55+i*.22),mr=R*(.09+r()*.06),mx=cx+Math.cos(a)*d,my=cy+Math.sin(a)*d*.55;const mg=ctx.createRadialGradient(mx-mr*.4,my-mr*.4,mr*.1,mx,my,mr);mg.addColorStop(0,'#f4f6ff');mg.addColorStop(1,'#5a6478');ctx.fillStyle=mg;ctx.beginPath();ctx.arc(mx,my,mr,0,7);ctx.fill()}}
+function drawPlanet(ctx,pl,cx,cy,R){
+ const k=pl.k,r=rng(pl.seed*17+3);ctx.save();
+ if(k.f==='crystal'){glow(ctx,cx,cy,R*.6,R*1.6,'190,160,255',.5);const n=7,pts=[];for(let i=0;i<n;i++){const a=i/n*6.28-1.57+r()*.3;pts.push([cx+Math.cos(a)*R*(.85+r()*.25),cy+Math.sin(a)*R*(.85+r()*.25)])}
+  const cols=['#b8f6ff','#7a5cff','#ff6ad5','#ffffff','#5ee7ff','#c4a8ff','#ffb8f0'];
+  for(let i=0;i<n;i++){const p=pts[i],q=pts[(i+1)%n];ctx.fillStyle=cols[i%cols.length];ctx.globalAlpha=.9;ctx.beginPath();ctx.moveTo(cx-R*.12,cy-R*.15);ctx.lineTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.fill();ctx.globalAlpha=.25;ctx.fillStyle='#000';if(i>=n/2){ctx.fill()}}
+  ctx.globalAlpha=1;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=R*.015;ctx.beginPath();pts.forEach(p=>{ctx.moveTo(cx-R*.12,cy-R*.15);ctx.lineTo(p[0],p[1])});ctx.stroke();
+  for(let i=0;i<10;i++){glow(ctx,cx+(r()-.5)*R*2.4,cy+(r()-.5)*R*2.4,0,R*.06,'255,255,255',.9)}}
+ else if(k.f==='twin'){const a={...pl,k:{...k,c:['#ffb07a','#c2522a','#ffe0c0','#6a2a10'],a:'255,170,120',f:'crater'},ring:false},b={...pl,seed:pl.seed+1,k:{...k,c:['#8ad0ff','#2a6ad1','#e0f4ff','#0a2a6a'],a:'130,200,255',f:'ocean'},ring:false};
+  glow(ctx,cx,cy,R*.3,R*1.7,'255,220,200',.25);sphere(ctx,b,cx+R*.55,cy+R*.35,R*.55);sphere(ctx,a,cx-R*.35,cy-R*.25,R*.72);
+  ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=R*.015;ctx.beginPath();ctx.ellipse(cx+R*.1,cy+R*.05,R*1.25,R*.45,-.4,0,7);ctx.stroke()}
+ else if(k.f==='bh'){glow(ctx,cx,cy,R*.5,R*1.9,'255,150,60',.35);
+  const disk=(front)=>{ctx.save();ctx.translate(cx,cy);ctx.rotate(-.18);for(let i=0;i<14;i++){const rr=R*(1.05+i*.06);const g=ctx.createLinearGradient(-rr,0,rr,0);g.addColorStop(0,'rgba(255,120,40,.2)');g.addColorStop(.35,'rgba(255,230,180,.9)');g.addColorStop(.6,'rgba(255,170,80,.7)');g.addColorStop(1,'rgba(255,90,30,.15)');ctx.strokeStyle=g;ctx.lineWidth=R*.05;ctx.globalAlpha=1-i/16;ctx.beginPath();ctx.ellipse(0,0,rr,rr*.22,0,front?0:Math.PI,front?Math.PI:Math.PI*2);ctx.stroke()}ctx.restore()};
+  disk(false);
+  ctx.strokeStyle='rgba(255,200,120,.75)';ctx.lineWidth=R*.08;ctx.beginPath();ctx.arc(cx,cy,R*.78,Math.PI*1.05,Math.PI*1.95);ctx.stroke();
+  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(cx,cy,R*.62,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(255,240,210,.95)';ctx.lineWidth=R*.025;ctx.beginPath();ctx.arc(cx,cy,R*.64,0,7);ctx.stroke();
+  disk(true)}
+ else if(k.f==='pulsar'){ctx.globalCompositeOperation='lighter';ctx.save();ctx.translate(cx,cy);ctx.rotate(-.6);
+  for(const s of[-1,1]){const g=ctx.createLinearGradient(0,0,0,s*R*2.2);g.addColorStop(0,'rgba(200,235,255,.95)');g.addColorStop(1,'rgba(120,180,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-R*.06,0);ctx.lineTo(-R*.35,s*R*2.2);ctx.lineTo(R*.35,s*R*2.2);ctx.lineTo(R*.06,0);ctx.fill()}ctx.restore();
+  glow(ctx,cx,cy,0,R*1.4,'150,200,255',.6);glow(ctx,cx,cy,0,R*.55,'255,255,255',1);
+  ctx.strokeStyle='rgba(160,210,255,.5)';ctx.lineWidth=R*.02;for(let i=1;i<=3;i++){ctx.beginPath();ctx.arc(cx,cy,R*(.6+i*.22),0,7);ctx.stroke()}}
+ else if(k.f==='rainbow'){glow(ctx,cx,cy,R*.8,R*1.6,'255,180,255',.5);ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.clip();
+  if(ctx.createConicGradient){const g=ctx.createConicGradient(r()*6,cx,cy);['#ff4a6a','#ffb84a','#fff35a','#4aff9a','#4ac8ff','#9a6aff','#ff4ad5','#ff4a6a'].forEach((c,i,a)=>g.addColorStop(i/(a.length-1),c));ctx.fillStyle=g}else ctx.fillStyle='#d08aff';
+  ctx.fillRect(cx-R,cy-R,R*2,R*2);for(let i=0;i<14;i++){ctx.globalAlpha=.25;ctx.strokeStyle='#fff';ctx.lineWidth=R*.05;ctx.beginPath();ctx.arc(cx,cy,R*(.15+i*.065),r()*7,r()*7+2);ctx.stroke()}ctx.globalAlpha=1;shade(ctx,cx,cy,R,'255,200,255');ctx.restore();
+  for(let i=0;i<8;i++)glow(ctx,cx+(r()-.5)*R*2.6,cy+(r()-.5)*R*2.6,0,R*.07,'255,255,255',.9)}
+ else if(k.f==='binary'){ctx.globalCompositeOperation='lighter';ctx.strokeStyle='rgba(255,255,255,.2)';ctx.lineWidth=R*.015;ctx.beginPath();ctx.ellipse(cx,cy,R*1.1,R*.4,-.3,0,7);ctx.stroke();
+  const s1=[cx-R*.55,cy-R*.15],s2=[cx+R*.6,cy+R*.2];
+  glow(ctx,s1[0],s1[1],0,R*1.1,'255,200,90',.55);glow(ctx,s1[0],s1[1],0,R*.42,'255,250,220',1);
+  glow(ctx,s2[0],s2[1],0,R*.8,'110,170,255',.55);glow(ctx,s2[0],s2[1],0,R*.28,'230,245,255',1);
+  ctx.strokeStyle='rgba(255,220,150,.35)';ctx.lineWidth=R*.04;ctx.beginPath();ctx.moveTo(s1[0],s1[1]);ctx.quadraticCurveTo(cx,cy-R*.4,s2[0],s2[1]);ctx.stroke()}
+ else if(k.f==='ancient'){sphere(ctx,{...pl,ring:false},cx,cy,R*.8);ctx.save();ctx.translate(cx,cy);ctx.rotate(-.35);ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<36;i++){const a=i/36*6.28,x=Math.cos(a)*R*1.4,y=Math.sin(a)*R*1.4*.3;if(Math.sin(a)<0&&Math.abs(Math.cos(a))<.55)continue;ctx.fillStyle=i%3?'rgba(255,200,90,.9)':'rgba(255,255,220,1)';ctx.fillRect(x-R*.05,y-R*.025,R*.1,R*.05)}
+  ctx.strokeStyle='rgba(255,190,80,.5)';ctx.lineWidth=R*.02;ctx.beginPath();ctx.ellipse(0,0,R*1.4,R*.42,0,0,7);ctx.stroke();ctx.restore();glow(ctx,cx,cy,R,R*1.9,'255,200,90',.25)}
+ else sphere(ctx,pl,cx,cy,R);
+ ctx.globalCompositeOperation='source-over';
+ if(k.rar===3&&k.f!=='bh'&&k.f!=='pulsar'&&k.f!=='binary'){ctx.globalCompositeOperation='lighter';glow(ctx,cx,cy,R,R*1.8,'255,200,90',.18)}
+ ctx.globalCompositeOperation='source-over';moons(ctx,pl,cx,cy,R);ctx.restore()}
+
+const SYL=['KE','PRA','NO','VA','ZE','RU','O','RI','SU','TO','KA','MI','A','E','GU','DO','SE','LY','XA','TH'];
+function pname(seed){const r=rng(seed*13+1);let n='';const k=2+Math.floor(r()*2);for(let i=0;i<k;i++)n+=SYL[Math.floor(r()*SYL.length)];return n.charAt(0)+n.slice(1).toLowerCase()+'-'+(1+Math.floor(r()*99))+String.fromCharCode(97+Math.floor(r()*4))}
+
+/* ===== 星空 ===== */
+const sky=$('sky'),cx=sky.getContext('2d');let W=0,H=0,P=[],speed=.15,target=.15,planet=null,neb=null;
+function makeNeb(){neb=document.createElement('canvas');neb.width=W;neb.height=H;const n=neb.getContext('2d'),r=rng(S.stars.length*97+5);
+ n.fillStyle='#01020a';n.fillRect(0,0,W,H);
+ const cols=['80,60,200','40,140,255','200,60,160','40,200,200','255,120,60'];
+ for(let i=0;i<5;i++){const x=r()*W,y=r()*H,rr=(.3+r()*.5)*Math.max(W,H),g=n.createRadialGradient(x,y,0,x,y,rr);const c=cols[Math.floor(r()*cols.length)];g.addColorStop(0,`rgba(${c},.22)`);g.addColorStop(1,`rgba(${c},0)`);n.fillStyle=g;n.fillRect(0,0,W,H)}
+ for(let i=0;i<220;i++){n.fillStyle=`rgba(255,255,255,${r()*.6})`;n.fillRect(r()*W,r()*H,1,1)}}
+function resize(){const b=$('view').getBoundingClientRect();W=sky.width=Math.round(b.width*DPR);H=sky.height=Math.round(b.height*DPR);makeNeb();if(!P.length)for(let i=0;i<180;i++)P.push(np(true))}
+function np(any){return{x:(Math.random()-.5)*2,y:(Math.random()-.5)*2,z:any?Math.random()+.05:1,c:Math.random()<.15?'255,214,150':Math.random()<.25?'150,220,255':'255,255,255'}}
+new ResizeObserver(resize).observe($('view'));
+let lt=0;
+function frame(t){
+ const dt=Math.min(50,t-lt)/16;lt=t;speed+=(target-speed)*.05;
+ if(neb)cx.drawImage(neb,0,0);
+ if(planet){const R=Math.min(W,H)*(planet.k.rar||planet.moons||planet.ring?.17:.22);drawPlanet(cx,planet,W/2,H*.47,R)}
+ cx.lineCap='round';
+ for(const p of P){
+  const z0=p.z;p.z-=.004*speed*dt*6;if(p.z<=.02){Object.assign(p,np(false));continue}
+  const k=W*.28,sx=W/2+p.x/p.z*k,sy=H/2+p.y/p.z*k;
+  if(sx<-20||sx>W+20||sy<-20||sy>H+20){Object.assign(p,np(false));continue}
+  const a=Math.min(1,(1.05-p.z)*1.4),sz=(1.2-p.z)*1.8*DPR;
+  if(speed>1.2){const zz=Math.min(1.1,p.z+.004*speed*6*Math.min(8,speed)),px=W/2+p.x/zz*k,py=H/2+p.y/zz*k;const g=cx.createLinearGradient(px,py,sx,sy);g.addColorStop(0,`rgba(${p.c},0)`);g.addColorStop(1,`rgba(${p.c},${a})`);cx.strokeStyle=g;cx.lineWidth=Math.max(1,sz*.8);cx.beginPath();cx.moveTo(px,py);cx.lineTo(sx,sy);cx.stroke()}
+  else{cx.fillStyle=`rgba(${p.c},${a})`;cx.beginPath();cx.arc(sx,sy,Math.max(.6,sz*.6),0,7);cx.fill();if(p.z<.25){cx.fillStyle=`rgba(${p.c},${a*.15})`;cx.beginPath();cx.arc(sx,sy,sz*2.2,0,7);cx.fill()}}}
+ if(speed>3){const g=cx.createRadialGradient(W/2,H/2,0,W/2,H/2,W*.6);g.addColorStop(0,`rgba(180,240,255,${Math.min(.35,(speed-3)*.06)})`);g.addColorStop(1,'rgba(180,240,255,0)');cx.fillStyle=g;cx.fillRect(0,0,W,H)}
+ $('hudL').textContent='VEL '+(speed*.7).toFixed(2)+'c';
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+function thumb(st,px){const c=document.createElement('canvas');c.width=c.height=px*DPR;drawPlanet(c.getContext('2d'),makePlanet(st.seed,st.tier||0,st.kind),px*DPR/2,px*DPR/2,px*DPR*.2);return c}
+
+const TIERS=[
+ {need:0,max:15,en:'SHORT HOP',jp:'近距離航行',c:'#5ee7ff',mult:1,fuel:8,star:1,note:'★の星（ガス惑星、海洋惑星など10種）'},
+ {need:3,max:40,en:'MID RANGE',jp:'中距離航行',c:'#46ffa8',mult:1.5,fuel:15,star:2,note:'★★の星（嵐の巨星、森の星など）が出る'},
+ {need:8,max:75,en:'LONG RANGE',jp:'長距離航行',c:'#c48cff',mult:2,fuel:22,star:3,note:'★★★の星（結晶の星、双子惑星など）が出る'},
+ {need:15,max:120,en:'DEEP SPACE',jp:'深宇宙探査',c:'#ffb84a',mult:3,fuel:30,star:4,note:'★★★★の伝説（ブラックホール、パルサーなど）が出る'}];
+const tierOf=min=>TIERS.findIndex(t=>min<=t.max);
+const unlocked=()=>{let u=0;TIERS.forEach((t,i)=>{if(S.stars.length>=t.need)u=i});return u};
+const turbCost=min=>Math.max(5,Math.round(min/4));
+function turbulence(m){m.turb=(m.turb||0)+1;const c=turbCost(m.dur);S.fuel=Math.max(0,S.fuel-c);save();render();
+ const left=Math.max(0,tierOf(m.dur)-m.turb);
+ say(`乱気流に突入した。燃料 -${c}。\n到着しても見つかる星のレア度が1つ下がる（今は${'★'.repeat(left+1)}）。作業に戻れ。`,true)}
+const C2={
+ reg:['任務を受信した。航路を確認し、飛行時間を選んで発進せよ。','航路計算完了。\n飛行時間を選んだら、発進ボタンを押せ。'],
+ go:['発進シーケンス起動。60秒以内に3つやれ。\nスマホのタイマーをセット、最初の一歩を始める、このアプリを閉じてから画面を消す。','カウントダウン開始。\nタイマーをセットして、手を動かせ。アプリを閉じてから画面を消すのを忘れるな。'],
+ fly:['巡航に入った。ここから先は画面を見るな。\n時間はロック画面の時計で確かめろ。','自動航行モード。\nパイロット、作業に集中しろ。到着予定時刻まで戻ってくるな。'],
+ turb:['乱気流に突入した。燃料 -5。\nまだ到着していない。作業に戻れ。','計器が揺れている。途中で戻ってきたな。\n燃料 -5。画面を閉じて続けろ。'],
+ done:['目的地に到着。よく飛びきった。\nどこまで進んだか報告してくれ。','到着を確認。\n航路のどこまで行けたか教えてくれ。'],
+ eret:['緊急帰還を確認。燃料は失ったが船は無事だ。\n次はもっと短い飛行時間で試そう。']};
+if(S.dur==null||S.dur<5)S.dur=[5,15,25][S.dur??1]||15;
+if(S.m&&S.m.dur!=null&&S.m.dur<5)S.m.dur=[5,15,25][S.m.dur]||15;
+
+function render(){
+ const f=Math.round(S.fuel);$('fuelT').textContent=f;const rg=$('ring');rg.style.setProperty('--p',f);rg.style.setProperty('--fc',f<25?'var(--red)':f<50?'var(--or)':'var(--gr)');
+ $('dist').textContent=S.dist.toLocaleString();$('nst').textContent=S.stars.length;
+ const t=dnum(day()),l=dnum(S.last);$('streak').textContent=(l!=null&&t-l<=1)?S.streak:0;
+ $('hudR').textContent='SECTOR '+String(S.stars.length+1).padStart(3,'0');
+ const m=S.m;$('plan').style.display=m?'none':'block';$('mission').style.display=m?'block':'none';
+ $('view').classList.toggle('alert',!m&&driftDays>=2);
+ if(m){
+  $('mname').textContent=m.task;
+  const flying=m.phase==='ign'||m.phase==='fly';
+  $('prep').style.display=flying?'none':'block';$('fly').style.display=flying?'block':'none';
+  $('chk').innerHTML=m.steps.map((s,i)=>`<li><div class="ci"><span class="no">${String(i+1).padStart(2,'0')}</span><span>${esc(s.t)}</span></div><button class="del" data-x="${i}" aria-label="この項目を消す">×</button></li>`).join('');
+  dialUI();
+  if(flying){const eta=hm(m.phase==='ign'?m.ignEnd+m.dur*60000:m.tEnd);
+   $('eta').textContent=eta;$('tmin').textContent=m.dur+'分';
+   $('ftext').textContent=m.phase==='ign'?'':`巡航中（${m.dur}分）　乱気流 ${m.turb||0}回\n途中で戻ると燃料 -${turbCost(m.dur)}、星のレア度も1つ下がる。\n到着予定時刻を過ぎてから戻ってくること。\n時間はロック画面の時計で確かめよう。`;
+   $('steps3').style.display=m.phase==='ign'?'block':'none'}}
+ const box=$('stars');box.innerHTML='';
+ if(!S.stars.length)box.innerHTML='<p class="empty">まだ星はない。最初の任務を終えると、ここに記録される。</p>';
+ S.stars.slice().reverse().forEach(st=>{const d=document.createElement('div');d.className='st';const pk=makePlanet(st.seed,st.tier||0,st.kind).k;d.appendChild(thumb(st,76));d.insertAdjacentHTML('beforeend',`<span class="rar">${'★'.repeat(pk.rar+1)}</span><b>${esc(pname(st.seed))}</b>${esc(pk.jp)}<br>${esc(st.date)}<br>${esc(st.task)}`);box.appendChild(d)})}
+
+/* ===== 飛行の進行（時刻で管理するので、画面を閉じても進む） ===== */
+const hm=t=>{const d=new Date(t);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
+const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+let loopT=null;
+function tick(){
+ const m=S.m;if(!m)return stopLoop();
+ const now=Date.now();
+ if(m.phase==='ign'){
+  const ms=m.ignEnd-now;
+  if(ms<=0){m.phase='fly';m.t0=m.ignEnd;m.tEnd=m.ignEnd+m.dur*60000;save();render();say(pick(C2.fly));target=1.3;tick();return}
+  showCD(ms,60000,String(Math.ceil(ms/1000)),'点火まで　到着予定 '+hm(m.ignEnd+m.dur*60000),'#ff8a2b')}
+ else if(m.phase==='fly'){
+  const ms=m.tEnd-now;
+  if(ms<=0){m.phase='back';save();hideCD();target=.3;arrive();return}
+  showCD(ms,m.dur*60000,fmt(ms),'到着予定 '+hm(m.tEnd),'#5ee7ff')}}
+function showCD(ms,total,txt,sub,col){$('cd').classList.add('on');$('cdN').textContent=txt;$('cdS').textContent=sub;const r=$('cdRing');r.style.stroke=col;r.style.filter=`drop-shadow(0 0 6px ${col})`;r.style.strokeDashoffset=490*(1-ms/total);$('cdN').style.textShadow=`0 0 18px ${col}`}
+function hideCD(){$('cd').classList.remove('on')}
+function startLoop(){if(!loopT)loopT=setInterval(tick,200);tick()}
+function stopLoop(){clearInterval(loopT);loopT=null;hideCD()}
+
+/* 途中で戻ってきたら乱気流 */
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible'||!S.m)return;
+ const m=S.m;
+ if(m.phase==='fly'&&Date.now()<m.tEnd&&m.hid){turbulence(m);shake()}
+ m.hid=false;tick()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&S.m&&S.m.phase==='fly'){S.m.hid=true;save()}});
+function shake(){const v=$('view');v.animate([{transform:'translate(0,0)'},{transform:'translate(-6px,3px)'},{transform:'translate(5px,-4px)'},{transform:'translate(-3px,2px)'},{transform:'translate(0,0)'}],{duration:500})}
+
+/* 到着 → どこまで進んだか */
+function arrive(){
+ const m=S.m;say(pick(C2.done));
+ $('btx').textContent=`${m.dur}分の飛行を完了。乱気流 ${m.turb||0}回。\n航路のどこまで進んだ？ 一番最後に終わった項目を1つ選んでくれ。`;
+ $('reach').innerHTML=m.steps.map((s,i)=>`<button data-r="${i}">${String(i+1).padStart(2,'0')}　${esc(s.t)}</button>`).join('')+`<button class="all" data-r="${m.steps.length-1}">全部終わった</button><button data-r="-1">何も進まなかった</button>`;
+ $('back').classList.add('on')}
+$('reach').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('back').classList.remove('on');finish(+b.dataset.r)});
+
+function finish(reached){
+ const m=S.m,n=m.steps.length,done=reached+1,ratio=done/n;
+ const t=day();if(S.last!==t){const y=dnum(t)-dnum(S.last);S.streak=y===1?S.streak+1:1;S.last=t;driftDays=0}
+ const ti0=tierOf(m.dur),ti=Math.max(0,ti0-(m.turb||0)),T=TIERS[ti],fuelGain=T.fuel+(done===n?5:0),ly=Math.round((m.dur*40+done*60)*T.mult);
+ S.fuel=Math.min(100,S.fuel+fuelGain);S.dist+=ly;
+ if(done===0){S.m=null;save();render();target=.15;say(`報告を受けた。今回は進まなかったが、${m.dur}分飛んだ記録は残る。\n次は航路の1つ目を、もっと小さくしてみよう。`);return}
+ say(`報告を確認。航路 ${done}/${n} 達成。\n燃料 +${fuelGain}、+${ly} 光年。ワープに入る。`);
+ target=12;
+ setTimeout(()=>{const f=$('flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')},1600);
+ setTimeout(()=>{
+  target=.12;speed=.12;const seed=Math.floor(Math.random()*1e9);planet=makePlanet(seed,ti);
+  S.stars.push({seed,tier:ti,kind:planet.k.id,date:t.replace(/^\d+-/,'').replace('-','/'),task:m.task+'（'+m.dur+'分）'});S.m=null;save();makeNeb();
+  const c=$('apl');c.width=c.height=190*DPR;const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);drawPlanet(x,planet,c.width/2,c.height/2,c.width*.2);
+  $('arr').textContent='PLANET '+pname(seed).toUpperCase()+' DISCOVERED';$('anm').textContent=pname(seed);
+  $('atx').textContent=`${'★'.repeat(planet.k.rar+1)} ${planet.k.jp}${ti<ti0?'\n（乱気流でレア度ダウン）':''}\n${T.jp}　任務「${m.task}」\n飛行 ${m.dur}分　航路 ${done}/${n}　乱気流 ${m.turb||0}回\n発見した星 ${S.stars.length}個目`;
+  $('arrive').classList.add('on')},2200)}
+
+$('aok').addEventListener('click',()=>{$('arrive').classList.remove('on');render();say('記録した。いい旅だった、パイロット。\n次の任務はいつでも登録できる。')});
+$('chips').innerHTML=CH.map(c=>`<button>${c}</button>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b)$('task').value=b.textContent});
+$('reg').addEventListener('click',()=>{const v=$('task').value.trim();if(!v){$('task').focus();return}
+ const t=TPL.find(x=>x.re.test(v));S.m={task:v,steps:t.s.map(s=>({t:s})),phase:'ready',dur:S.dur};$('task').value='';planet=null;$('arr').textContent='';save();render();say(pick(C2.reg))});
+$('task').addEventListener('keydown',e=>{if(e.key==='Enter')$('reg').click()});
+function dialUI(){const u=unlocked(),mx=TIERS[u].max;if(S.dur>mx)S.dur=mx;const v=S.dur,ti=tierOf(v),T=TIERS[ti],d=$('dial'),r=$('dur');r.max=mx;
+ if(+r.value!==v)r.value=v;d.style.setProperty('--tc',T.c);r.style.setProperty('--v',((v-5)/Math.max(5,mx-5)*100)+'%');
+ $('dm').textContent=v;$('ten').textContent=T.en;$('tjp').textContent=T.jp;
+ [...$('bands').children].forEach((b,i)=>{b.classList.toggle('on',i===ti);b.classList.toggle('lock',i>u)});[...$('bl').children].forEach((b,i)=>b.textContent=i>u?'LOCK':['5-15','20-40','45-75','80-120'][i]);
+ $('rew').innerHTML=`ボーナス：燃料 <b>+${T.fuel}</b>　距離 <b>×${T.mult}</b>　レア度 <b>${'★'.repeat(T.star)}</b><br>${T.note}`+(u<3?`<br><span class="nx">あと ${TIERS[u+1].need-S.stars.length} 回の帰還で ${TIERS[u+1].jp}（〜${TIERS[u+1].max}分）が解放</span>`:'')+`<br><span class="pn">途中で戻ると燃料 -${turbCost(v)}${ti>0?'、レア度 -1':''}</span>`}
+$('dur').addEventListener('input',e=>{S.dur=+e.target.value;if(S.m&&S.m.phase==='ready')S.m.dur=S.dur;save();dialUI()});
+$('go').addEventListener('click',()=>{const m=S.m;if(!m||m.phase!=='ready')return;m.dur=S.dur;m.phase='ign';m.ignEnd=Date.now()+60000;m.turb=0;save();render();say(pick(C2.go));target=.7;startLoop();$('view').scrollIntoView({behavior:'smooth',block:'start'})});
+$('chk').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;if(S.m.steps.length<=1){say('航路は最低1つ必要だ。');return}S.m.steps.splice(+x.dataset.x,1);save();render()});
+$('addStep').addEventListener('click',()=>{const v=$('newStep').value.trim();if(!v||!S.m)return;S.m.steps.push({t:v});$('newStep').value='';save();render();say('航路に追加した。\n小さく分けるほど、確実に飛べる。')});
+$('newStep').addEventListener('keydown',e=>{if(e.key==='Enter')$('addStep').click()});
+$('abort').addEventListener('click',()=>{stopLoop();S.m=null;target=.15;save();render();say(pick(COMM.abort))});
+$('eret').addEventListener('click',()=>{stopLoop();S.fuel=Math.max(0,S.fuel-10);S.m=null;target=.15;save();render();say(pick(C2.eret),true)});
+
+/* 起動時 */
+if(S.m&&!S.m.phase)S.m={task:S.m.task,steps:S.m.steps.map(s=>({t:s.t})),phase:'ready',dur:S.dur};
+render();
+if(S.m&&(S.m.phase==='ign'||S.m.phase==='fly')){
+ if(S.m.phase==='fly'&&Date.now()<S.m.tEnd){turbulence(S.m);target=1.3}
+ else say('飛行を再開する。');
+ startLoop()}
+else if(S.m&&S.m.phase==='back'){arrive()}
+else if(driftDays>=2&&!S.m)say(pick(COMM.drift).replace('{f}',Math.round(S.fuel)).replace('{d}',driftDays),true);
+else if(S.m)say(`任務「${S.m.task}」が待っている。\n飛行時間を選んで発進せよ。`);
+else say(pick(COMM.hello));
+}
+</script>
+</body>
+</html>
